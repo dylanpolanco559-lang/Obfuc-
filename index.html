@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>LX OBFUSCATOR</title>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{background:linear-gradient(135deg,#0a0e27,#1a1f3a);font-family:monospace;padding:20px;}
+        .container{max-width:1400px;margin:0 auto;}
+        .header{background:rgba(10,14,27,0.95);border-radius:20px;padding:20px;margin-bottom:20px;text-align:center;border:2px solid #ff0044;}
+        .lx-badge{background:linear-gradient(135deg,#ff0044,#ff6688);padding:10px 25px;border-radius:50px;font-weight:bold;font-size:1.5rem;color:#0a0e27;display:inline-block;}
+        .main-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+        .panel{background:rgba(10,14,23,0.95);border-radius:20px;padding:20px;border:2px solid #ff0044;}
+        .panel-title{color:#ff0044;font-weight:bold;margin-bottom:15px;}
+        textarea{width:100%;height:450px;background:#070b14;border:1px solid #2a2f45;border-radius:12px;padding:15px;color:#e0e5ff;font-family:monospace;font-size:12px;resize:vertical;}
+        button{background:#2a2f45;border:2px solid #ff0044;color:white;padding:10px 20px;border-radius:10px;cursor:pointer;margin:5px;}
+        button:hover{background:#ff0044;color:#0a0e27;}
+        .btn-primary{background:#ff0044;color:#0a0e27;}
+        .footer{text-align:center;padding:20px;color:#6c7293;}
+        .toast{position:fixed;bottom:20px;right:20px;background:#ff0044;color:#0a0e27;padding:10px 20px;border-radius:10px;animation:fadeOut 2s ease forwards;}
+        @keyframes fadeOut{0%{opacity:1;}100%{opacity:0;visibility:hidden;}}
+        .loading{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#0a0e27;border:2px solid #ff0044;border-radius:20px;padding:40px;text-align:center;z-index:2000;display:none;}
+        .spinner{width:40px;height:40px;border:4px solid #ff0044;border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite;margin:10px auto;}
+        @keyframes spin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}
+    </style>
+</head>
+<body>
+<div class="container">
+<div class="header">
+<span class="lx-badge">LX OBFUSCATOR</span>
+</div>
+<div class="main-grid">
+<div class="panel">
+<div class="panel-title">ORIGINAL</div>
+<textarea id="inputCode" placeholder="Pega tu script aquí..."></textarea>
+<button class="btn-primary" onclick="ofuscar()">OBFUSCAR</button>
+<button onclick="limpiar()">LIMPIAR</button>
+<button onclick="ejemplo()">EJEMPLO</button>
+</div>
+<div class="panel">
+<div class="panel-title">OBFUSCADO</div>
+<textarea id="outputCode" readonly></textarea>
+<button onclick="copiar()">COPIAR</button>
+<button onclick="descargar()">DESCARGAR</button>
+</div>
+</div>
+<div class="footer">LX OBFUSCATOR</div>
+</div>
+<div id="load" class="loading"><div class="spinner"></div></div>
+
+<script>
+function msg(m){let t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2000);}
+function loadShow(){document.getElementById('load').style.display='flex';}
+function loadHide(){document.getElementById('load').style.display='none';}
+
+function randomName(){let c='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_',n='';for(let i=0;i<5;i++)n+=c.charAt(Math.random()*c.length);return n;}
+function toHex(s){let h='';for(let i=0;i<s.length;i++)h+='\\x'+s.charCodeAt(i).toString(16).padStart(2,'0');return h;}
+function toOctal(s){let o='';for(let i=0;i<s.length;i++)o+='\\'+s.charCodeAt(i).toString(8).padStart(3,'0');return o;}
+function ofuscarNum(n){let a=Math.floor(Math.random()*300)+100,b=a-n;return '('+a+'-'+b+')';}
+function xorNum(n){let k=Math.floor(Math.random()*50)+1;return 'bit32.bxor('+n+','+k+')';}
+function rot13(s){return s.replace(/[A-Za-z]/g,function(c){let b=(c<='Z')?65:97;return String.fromCharCode((c.charCodeAt(0)-b+13)%26+b);});}
+function divisionStrings(s){let partes=[];for(let i=0;i<s.length;i+=2){partes.push(s.substring(i,i+2));}return partes;}
+function toStringChar(s){let arr=[];for(let i=0;i<s.length;i++){arr.push('string.char('+s.charCodeAt(i)+')');}return arr.join('..');}
+function reverseAnidado(s){return s.split('').reverse().join('');}
+
+const reservadas = new Set([
+    'local','function','end','if','then','else','elseif','for','while','do',
+    'true','false','nil','return','break','and','or','not','in','repeat','until',
+    'game','workspace','Players','LocalPlayer','Instance','Color3','UDim2','Vector3',
+    'CFrame','Enum','task','wait','print','loadstring'
+]);
+
+function ofuscar(){
+let code = document.getElementById('inputCode').value;
+if(!code.trim()){msg('Pega código');return;}
+loadShow();
+let result = code;
+
+setTimeout(()=>{
+try{
+// CAPA 1: Renombrar variables
+let vm=new Map(),vc=0,re=/\b(local\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s*=/g,m;
+while((m=re.exec(result))!==null){
+let vn=m[2];
+if(!reservadas.has(vn) && !vm.has(vn)){
+vm.set(vn,'_'+vc.toString(16)+randomName());
+vc++;
+}}
+vm.forEach((nn,on)=>{result=result.replace(new RegExp('\\b'+on+'\\b','g'),nn);});
+
+// CAPA 2: HEX
+result=result.replace(/"(.*?)"/g,(m,s)=>{return '"'+toHex(s)+'"';});
+
+// CAPA 3: OCTAL
+result=result.replace(/"(.*?)"/g,(m,s)=>{if(s.includes('\\x'))return m;return '"'+toOctal(s)+'"';});
+
+// CAPA 4: Números ofuscados
+result=result.replace(/\b(\d+)\b/g,(m,n)=>{let nu=parseInt(n);if(nu>0&&nu<999&&Math.random()>0.5){return ofuscarNum(nu);}return m;});
+
+// CAPA 5: XOR
+result=result.replace(/\b(\d{2,3})\b/g,(m,n)=>{let nu=parseInt(n);if(nu>9&&nu<256&&Math.random()>0.6){return xorNum(nu);}return m;});
+
+// CAPA 6: Base64
+result=result.replace(/"(.*?)"/g,(m,s)=>{if(s.length>10){return '"'+btoa(s)+'"';}return m;});
+
+// CAPA 7: ROT13
+result=result.replace(/[A-Za-z]{4,}/g,(m)=>{return rot13(m);});
+
+// CAPA 8: Reverse
+result=result.replace(/"(.*?)"/g,(m,s)=>{return '"'+reverseAnidado(s)+'"';});
+
+// CAPA 9: División strings
+result=result.replace(/"(.*?)"/g,(m,s)=>{let partes=divisionStrings(s);let dividido=partes.map(p=>'"'+toHex(p)+'"').join('..');return '('+dividido+')';});
+
+// CAPA 10: string.char dinámico
+result=result.replace(/"(.*?)"/g,(m,s)=>{if(s.length>2){return toStringChar(s);}return m;});
+
+// CAPA 11: Tablas de salto
+let saltos=[];for(let i=0;i<20;i++){saltos.push(randomName());}
+let tablaSaltos='local _J={'+saltos.map((s,i)=>'['+i+']="'+s+'"').join(',')+'}\n';
+result=tablaSaltos+result;
+
+// CAPA 12: Indirección nivel 1
+let lib1=randomName();
+result=`local ${lib1}={print=print}\n`+result;
+result=result.replace(/\bprint\b/g,lib1+'.print');
+
+// CAPA 13: Indirección nivel 2
+let lib2=randomName();
+result=`local ${lib2}={} ${lib2}.p=${lib1}\n`+result;
+result=result.replace(/\bprint\b/g,lib2+'.p.print');
+
+// CAPA 14: Indirección nivel 3
+let lib3=randomName();
+result=`local ${lib3}={} ${lib3}.x=${lib2}\n`+result;
+result=result.replace(/\bprint\b/g,lib3+'.x.p.print');
+
+// CAPA 15: Indirección nivel 4
+let lib4=randomName();
+result=`local ${lib4}={} ${lib4}.y=${lib3}\n`+result;
+result=result.replace(/\bprint\b/g,lib4+'.y.x.p.print');
+
+// CAPA 16: Indirección nivel 5 (máxima)
+let lib5=randomName();
+result=`local ${lib5}={} ${lib5}.z=${lib4}\n`+result;
+result=result.replace(/\bprint\b/g,lib5+'.z.y.x.p.print');
+
+// CAPA 17: Anti-debug 1
+result=`local _D=debug and debug.getinfo\nif _D then while true do end end\n`+result;
+
+// CAPA 18: Anti-debug 2
+result=`local _C=0 _C=_C+1 if _C>1 then while true do end end\n`+result;
+
+// CAPA 19: Anti-debug 3
+result=`local _E=getfenv and getfenv() or _G\nif _E.script then while true do end end\n`+result;
+
+// CAPA 20: Wrapper pcall
+result=`pcall(function()\n${result}\nend)`;
+
+// CAPA 21: Loadstring final
+result=`loadstring([[\n${result}\n]])()`;
+
+document.getElementById('outputCode').value=result;
+loadHide();
+msg('Listo');
+}catch(e){msg('Error: '+e.message);loadHide();}
+},600);
+}
+
+function copiar(){let o=document.getElementById('outputCode');if(!o.value){msg('No hay resultado');return;}o.select();document.execCommand('copy');msg('Copiado');}
+function descargar(){let o=document.getElementById('outputCode');if(!o.value){msg('No hay código');return;}let b=new Blob([o.value],{type:'text/plain'});let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='ofuscado.lua');a.click();URL.revokeObjectURL(a.href);msg('Descargado');}
+function limpiar(){document.getElementById('inputCode').value='';document.getElementById('outputCode').value='';msg('Limpiado');}
+function ejemplo(){document.getElementById('inputCode').value=`local player = game.Players.LocalPlayer\nlocal function mensaje(texto)\n    print("Mensaje: " .. texto)\nend\nmensaje("Hola")\nfor i = 1, 5 do\n    task.wait(1)\n    print("Iteración " .. i)\nend`;msg('Ejemplo cargado');}
+</script>
+</body>
+  </html>
